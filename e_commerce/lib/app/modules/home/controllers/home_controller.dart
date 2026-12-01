@@ -14,6 +14,9 @@ class HomeController extends GetxController {
   final ProductRepository _productRepository;
 
   final selectedCategory = 'Semua'.obs;
+  final searchQuery = ''.obs;
+  final sortBy = 'default'.obs;
+  final searchController = TextEditingController();
   final favoriteIds = <String>{}.obs;
   final categories = const ['Semua', 'Running', 'Basketball', 'Lifestyle'];
   final isLoading = false.obs;
@@ -73,10 +76,17 @@ class HomeController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    debounce(searchQuery, (_) {}, time: const Duration(milliseconds: 300));
     favoriteIds.assignAll(
       _productRepository.getWishlist().map((product) => product.id),
     );
     fetchProducts();
+  }
+
+  @override
+  void onClose() {
+    searchController.dispose();
+    super.onClose();
   }
 
   Future<void> fetchProducts() async {
@@ -128,10 +138,59 @@ class HomeController extends GetxController {
   int get cartCount => cartController.totalItemCount;
 
   List<ProductModel> get filteredProducts {
-    final category = selectedCategory.value;
-    if (category == 'Semua') return products.toList();
+    var filtered = products.toList();
 
-    return products.where((product) => product.category == category).toList();
+    if (selectedCategory.value != 'Semua') {
+      filtered = filtered
+          .where(
+            (product) =>
+                product.category.toLowerCase() ==
+                selectedCategory.value.toLowerCase(),
+          )
+          .toList();
+    }
+
+    final query = searchQuery.value.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      filtered = filtered
+          .where(
+            (product) =>
+                product.name.toLowerCase().contains(query) ||
+                product.description.toLowerCase().contains(query),
+          )
+          .toList();
+    }
+
+    switch (sortBy.value) {
+      case 'price_low':
+        filtered.sort((a, b) => a.price.compareTo(b.price));
+        break;
+      case 'price_high':
+        filtered.sort((a, b) => b.price.compareTo(a.price));
+        break;
+      case 'rating':
+        filtered.sort((a, b) => b.rating.compareTo(a.rating));
+        break;
+      case 'default':
+      default:
+        break;
+    }
+    return filtered;
+  }
+
+  void onSearchChanged(String value) => searchQuery.value = value;
+
+  void clearSearch() {
+    searchController.clear();
+    searchQuery.value = '';
+  }
+
+  void setSortBy(String sortOption) => sortBy.value = sortOption;
+
+  void resetFilters() {
+    clearSearch();
+    selectedCategory.value = 'Semua';
+    sortBy.value = 'default';
   }
 
   bool isFavorite(String productId) => favoriteIds.contains(productId);
@@ -169,8 +228,8 @@ class HomeController extends GetxController {
     Get.toNamed(Routes.DETAIL, arguments: product);
   }
 
-  void addToCart(ProductModel product) {
-    cartController.addItem(product);
+  void addToCart(ProductModel product, {int quantity = 1, String size = '42'}) {
+    cartController.addItem(product, quantity: quantity, size: size);
     Get.snackbar(
       'Keranjang',
       '${product.name} ditambahkan ke keranjang.',

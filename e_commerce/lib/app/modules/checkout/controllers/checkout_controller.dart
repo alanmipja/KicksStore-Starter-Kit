@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:e_commerce/app/core/services/auth_service.dart';
 import 'package:e_commerce/app/core/theme/app_colors.dart';
+import 'package:e_commerce/app/data/models/order_model.dart';
 import 'package:e_commerce/app/modules/cart/controllers/cart_controller.dart';
 import 'package:e_commerce/app/routes/app_pages.dart';
 
@@ -41,6 +44,12 @@ class CheckoutController extends GetxController {
   final discountAmount = 0.obs;
   final appliedCouponCode = ''.obs;
   final isLoading = false.obs;
+
+  static const paymentMethodOptions = [
+    'COD (Bayar di Tempat)',
+    'Transfer Bank (BCA / Mandiri VA)',
+    'QRIS (Gopay / OVO / ShopeePay)',
+  ];
 
   final List<CourierOption> courierOptions = const [
     CourierOption(
@@ -129,8 +138,9 @@ class CheckoutController extends GetxController {
 
   int get subtotal => cart.subtotal;
   int get tax => cart.tax;
-  int get courierFee =>
-      cart.items.isEmpty ? 0 : courierOptions[selectedCourierIndex.value].cost;
+  int get courierFee => cart.selectedItems.isEmpty
+      ? 0
+      : courierOptions[selectedCourierIndex.value].cost;
   int get promoDiscount => discountAmount.value;
   int get grandTotal => subtotal + tax + courierFee - promoDiscount < 0
       ? 0
@@ -183,22 +193,107 @@ class CheckoutController extends GetxController {
       return;
     }
 
-    isLoading.value = true;
-    await Future.delayed(const Duration(milliseconds: 300));
-    await cart.clearCartAsync();
-    isLoading.value = false;
+    if (cart.selectedItems.isEmpty) {
+      Get.snackbar(
+        'Keranjang Kosong',
+        'Tambahkan sneakers ke keranjang sebelum melakukan checkout.',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
+      return;
+    }
 
-    Get.defaultDialog(
-      title: 'Pesanan Berhasil! 🎉',
-      titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-      middleText: 'Terima kasih! Pesanan sneakers impianmu sedang diproses.',
-      textConfirm: 'Lihat Riwayat Pesanan',
-      confirmTextColor: Colors.white,
-      buttonColor: AppColors.primary,
-      onConfirm: () {
-        Get.back();
-        Get.offAllNamed(Routes.ORDERS);
-      },
+    final success = await processOrder();
+    if (!success) return;
+
+    Get.snackbar(
+      'Pesanan Berhasil Disimpan 🎉',
+      'Sneakers impianmu berhasil dipesan dan tersimpan ke Cloud Firestore!',
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: AppColors.success,
+      colorText: Colors.white,
+      margin: const EdgeInsets.all(16),
+      duration: const Duration(seconds: 3),
     );
+    Get.offAllNamed(Routes.ORDERS);
+  }
+
+  Future<bool> processOrder({FirebaseFirestore? firestore}) async {
+    isLoading.value = true;
+    try {
+      final now = DateTime.now();
+      final orderId =
+          'ORD-${DateFormat('yyyyMMdd').format(now)}-${now.millisecondsSinceEpoch}';
+
+      String userId = 'guest-user';
+      String userEmail = 'pembeli@kicksstore.com';
+      if (Get.isRegistered<AuthService>()) {
+        final auth = AuthService.to;
+        if (auth.currentUserId.value.isNotEmpty) {
+          userId = auth.currentUserId.value;
+        }
+        if (auth.currentUserEmail.value.isNotEmpty) {
+          userEmail = auth.currentUserEmail.value;
+        }
+      }
+
+      final orderItems = cart.selectedItems.map((cartItem) {
+        return OrderItemModel(
+          productId: cartItem.product.id,
+          name: cartItem.product.name,
+          imageUrl: cartItem.product.imageUrl,
+          size: int.tryParse(cartItem.selectedSize) ?? 42,
+          quantity: cartItem.quantity,
+          price: cartItem.product.price,
+          totalPrice: cartItem.subtotal,
+        );
+      }).toList();
+
+      final selectedCourier = courierOptions[selectedCourierIndex.value];
+      final selectedPayment =
+          selectedPaymentMethod.value >= 0 &&
+              selectedPaymentMethod.value < paymentMethodOptions.length
+          ? paymentMethodOptions[selectedPaymentMethod.value]
+          : 'COD (Bayar di Tempat)';
+
+      final order = OrderModel(
+        id: orderId,
+        userId: userId,
+        userEmail: userEmail,
+        recipientName: nameController.text.trim(),
+        recipientPhone: phoneController.text.trim(),
+        shippingAddress: addressController.text.trim(),
+        courier:
+            '${selectedCourier.name} (${currencyFormatter.format(selectedCourier.cost)})',
+        paymentMethod: selectedPayment,
+        items: orderItems,
+        subtotal: subtotal,
+        tax: tax,
+        courierFee: courierFee,
+        grandTotal: grandTotal,
+        status: 'Selesai',
+        createdAt: now,
+      );
+
+      final db = firestore ?? FirebaseFirestore.instance;
+      await db.collection('orders').doc(orderId).set(order.toMap());
+      await cart.removeSelectedItemsAsync();
+      return true;
+    } catch (error) {
+      Get.snackbar(
+        'Pesanan Gagal Disimpan',
+        'Periksa koneksi atau pengaturan Cloud Firestore lalu coba lagi.',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        duration: const Duration(seconds: 4),
+      );
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
   }
 }

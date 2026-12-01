@@ -14,19 +14,19 @@ class HomeBinding extends Bindings {
 
   static void registerDependencies() {
     if (!Get.isRegistered<DioClient>()) {
-      Get.lazyPut<DioClient>(() => DioClient());
+      Get.put<DioClient>(DioClient());
     }
     if (!Get.isRegistered<ProductRemoteDataSource>()) {
-      Get.lazyPut<ProductRemoteDataSource>(
-        () => ProductRemoteDataSourceImpl(Get.find<DioClient>()),
+      Get.put<ProductRemoteDataSource>(
+        ProductRemoteDataSourceImpl(Get.find<DioClient>()),
       );
     }
     if (!Get.isRegistered<ProductLocalDataSource>()) {
-      Get.lazyPut<ProductLocalDataSource>(() => ProductLocalDataSourceImpl());
+      Get.put<ProductLocalDataSource>(ProductLocalDataSourceImpl());
     }
     if (!Get.isRegistered<ProductRepository>()) {
-      Get.lazyPut<ProductRepository>(
-        () => ProductRepositoryImpl(
+      Get.put<ProductRepository>(
+        ProductRepositoryImpl(
           Get.find<ProductRemoteDataSource>(),
           Get.find<ProductLocalDataSource>(),
         ),

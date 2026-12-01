@@ -11,6 +11,7 @@ class CartController extends GetxController {
     : _localDataSource = localDataSource;
 
   final items = <CartItemModel>[].obs;
+  final selectedItemIds = <String>{}.obs;
 
   CartLocalDataSource? get _dataSource {
     if (_localDataSource != null) return _localDataSource;
@@ -26,6 +27,7 @@ class CartController extends GetxController {
     final savedItems = _dataSource?.getCartItems();
     if (savedItems != null && savedItems.isNotEmpty) {
       items.assignAll(savedItems);
+      selectedItemIds.assignAll(savedItems.map((item) => item.id));
     }
   }
 
@@ -51,6 +53,7 @@ class CartController extends GetxController {
       );
       items.add(savedItem);
     }
+    selectedItemIds.add(itemId);
     await _dataSource?.saveCartItem(savedItem);
   }
 
@@ -76,17 +79,50 @@ class CartController extends GetxController {
 
   Future<void> removeItem(String id) async {
     items.removeWhere((e) => e.id == id);
+    selectedItemIds.remove(id);
     await _dataSource?.removeCartItem(id);
   }
 
   Future<void> clearCartAsync() async {
     items.clear();
+    selectedItemIds.clear();
     await _dataSource?.clearCart();
   }
 
   int get totalItemCount => items.fold(0, (sum, e) => sum + e.quantity);
-  int get subtotal => items.fold(0, (sum, e) => sum + e.subtotal);
+  List<CartItemModel> get selectedItems =>
+      items.where((item) => selectedItemIds.contains(item.id)).toList();
+  bool get isAllSelected =>
+      items.isNotEmpty && selectedItemIds.length == items.length;
+  int get selectedItemCount =>
+      selectedItems.fold(0, (sum, item) => sum + item.quantity);
+  int get subtotal => selectedItems.fold(0, (sum, item) => sum + item.subtotal);
   int get tax => (subtotal * 0.11).round();
-  int get shippingFee => (subtotal == 0 || subtotal >= 2000000) ? 0 : 20000;
+  int get shippingFee => selectedItems.isEmpty ? 0 : 25000;
   int get totalAmount => subtotal + tax + shippingFee;
+
+  void toggleSelectItem(String id) {
+    if (selectedItemIds.contains(id)) {
+      selectedItemIds.remove(id);
+    } else {
+      selectedItemIds.add(id);
+    }
+  }
+
+  void toggleSelectAll(bool? selectAll) {
+    if (selectAll == true) {
+      selectedItemIds.assignAll(items.map((item) => item.id));
+    } else {
+      selectedItemIds.clear();
+    }
+  }
+
+  Future<void> removeSelectedItemsAsync() async {
+    final idsToRemove = selectedItemIds.toList();
+    for (final id in idsToRemove) {
+      await _dataSource?.removeCartItem(id);
+    }
+    items.removeWhere((item) => idsToRemove.contains(item.id));
+    selectedItemIds.clear();
+  }
 }

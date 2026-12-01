@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
 import 'package:e_commerce/app/core/theme/app_colors.dart';
 import 'package:e_commerce/app/core/services/auth_service.dart';
 import 'package:e_commerce/app/data/local/storage_service.dart';
+import 'package:e_commerce/app/data/models/product_model.dart';
 import 'package:e_commerce/app/modules/home/controllers/home_controller.dart';
 import 'package:e_commerce/app/modules/home/views/components/product_card.dart';
 import 'package:e_commerce/app/modules/home/views/components/promo_banner.dart';
@@ -14,6 +16,206 @@ import 'package:e_commerce/app/routes/app_pages.dart';
 /// Diperbarui di Sesi 02: Menggunakan Reaktivitas GetX (.obs & Obx)
 class HomeView extends GetView<HomeController> {
   const HomeView({super.key});
+
+  void _showFilterSortBottomSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black12,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const Text(
+                'Urutkan & Filter',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              for (final option in const [
+                ('default', 'Paling Sesuai'),
+                ('price_low', 'Harga: Terendah ke Tertinggi'),
+                ('price_high', 'Harga: Tertinggi ke Terendah'),
+                ('rating', 'Rating Tertinggi'),
+              ])
+                Obx(
+                  () => RadioListTile<String>(
+                    value: option.$1,
+                    groupValue: controller.sortBy.value,
+                    activeColor: AppColors.primary,
+                    title: Text(option.$2),
+                    onChanged: (value) {
+                      if (value != null) controller.setSortBy(value);
+                    },
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: controller.resetFilters,
+                      child: const Text('Reset'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Get.back(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Terapkan'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      isScrollControlled: true,
+    );
+  }
+
+  void _showQuickSizeBottomSheet(BuildContext context, ProductModel product) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectedSize = '42'.obs;
+    final quantity = 1.obs;
+    final sizes = const ['39', '40', '41', '42', '43', '44'];
+
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black12,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                product.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Pilih Ukuran',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: sizes.map((size) {
+                  return Obx(
+                    () => ChoiceChip(
+                      label: Text(size),
+                      selected: selectedSize.value == size,
+                      selectedColor: AppColors.primary,
+                      labelStyle: TextStyle(
+                        color: selectedSize.value == size ? Colors.white : null,
+                      ),
+                      onSelected: (_) => selectedSize.value = size,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Text(
+                    'Jumlah',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () {
+                      if (quantity.value > 1) quantity.value--;
+                    },
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  Obx(
+                    () => Text(
+                      '${quantity.value}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => quantity.value++,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Obx(
+                () => SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: () {
+                      controller.addToCart(
+                        product,
+                        quantity: quantity.value,
+                        size: selectedSize.value,
+                      );
+                      Get.back();
+                    },
+                    child: Text(
+                      'Tambah • ${NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(product.price * quantity.value)}',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      isScrollControlled: true,
+    );
+  }
 
   void _openAccount(BuildContext context) {
     if (Get.isRegistered<AuthService>() && AuthService.to.isLoggedIn.value) {
@@ -355,6 +557,8 @@ class HomeView extends GetView<HomeController> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
+                        controller: controller.searchController,
+                        onChanged: controller.onSearchChanged,
                         decoration: InputDecoration(
                           hintText: 'Cari Air Jordan, Ultraboost, 550...',
                           hintStyle: TextStyle(
@@ -364,13 +568,36 @@ class HomeView extends GetView<HomeController> {
                                 : AppColors.lightTextMuted,
                           ),
                           border: InputBorder.none,
+                          suffixIcon: Obx(
+                            () => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (controller.searchQuery.value.isNotEmpty)
+                                  IconButton(
+                                    tooltip: 'Hapus pencarian',
+                                    onPressed: controller.clearSearch,
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 20,
+                                    ),
+                                  ),
+                                IconButton(
+                                  tooltip: 'Filter dan sortir',
+                                  icon: Icon(
+                                    Icons.tune_rounded,
+                                    size: 20,
+                                    color: controller.sortBy.value != 'default'
+                                        ? AppColors.primary
+                                        : null,
+                                  ),
+                                  onPressed: () =>
+                                      _showFilterSortBottomSheet(context),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.tune_rounded, size: 20),
-                      color: AppColors.primary,
-                      onPressed: () {},
                     ),
                   ],
                 ),
@@ -547,11 +774,22 @@ class HomeView extends GetView<HomeController> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Tidak ada produk di kategori ini',
+                            'Sepatu Tidak Ditemukan',
                             style: TextStyle(
+                              fontWeight: FontWeight.bold,
                               color: isDark
                                   ? AppColors.darkTextSecondary
                                   : AppColors.lightTextSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton.icon(
+                            onPressed: controller.resetFilters,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Reset Pencarian & Filter'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
                             ),
                           ),
                         ],
@@ -592,7 +830,8 @@ class HomeView extends GetView<HomeController> {
                             imageUrl: product.imageUrl,
                             isFavorite: isFav,
                             onTap: () => controller.openDetail(product),
-                            onAddToCart: () => controller.addToCart(product),
+                            onAddToCart: () =>
+                                _showQuickSizeBottomSheet(context, product),
                             onToggleFavorite: () =>
                                 controller.toggleFavorite(product.id),
                           );
